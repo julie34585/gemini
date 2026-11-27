@@ -1,0 +1,1568 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>微台 (TMF) 1分K 即時盯盤系統 — 費波那契 × 兩儀 × 天地人</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      background-color: #020617;
+      color: #f8fafc;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    /* 自訂細捲軸樣式 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 antialiased selection:bg-blue-500/30">
+
+  <!-- 主容器 -->
+  <div class="max-w-[1600px] mx-auto px-3 sm:px-5 py-4 space-y-4">
+
+    <!-- 1. 頂部控制列與策略標題 -->
+    <header class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-lg">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <!-- 左側標題與即時報價 -->
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-500/15 text-blue-400 border border-blue-500/30">
+              <span id="liveDot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              <span id="liveStatusText">盯盤運行中</span>
+            </span>
+            <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">
+              微台 (TMF) 1分K 即時盯盤系統 — 費波那契 × 兩儀 × 天地人
+            </h1>
+          </div>
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-sm text-slate-400">
+            <span>微台 $10/點｜模擬即時行情｜忽略手續費與交易稅</span>
+            <span class="hidden sm:inline text-slate-700">|</span>
+            <span class="tabular-nums">最新時間：<strong id="headerTime" class="text-slate-200">--</strong></span>
+            <span class="tabular-nums">最新報價：<strong id="headerPrice" class="text-base font-bold text-white">--</strong></span>
+          </div>
+        </div>
+
+        <!-- 右側控制按鈕群 -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btnTogglePlay" class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-500 active:scale-95 text-white transition shadow-sm cursor-pointer">
+            <span id="playIcon">⏸</span>
+            <span id="playLabel">暫停盯盤</span>
+          </button>
+
+          <button id="btnStep" class="inline-flex items-center justify-center gap-1 px-3.5 py-2.5 rounded-xl text-sm font-medium bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 border border-slate-700 transition cursor-pointer">
+            +1 根K棒
+          </button>
+
+          <!-- 播放速度切換 -->
+          <div class="inline-flex items-center bg-slate-950 border border-slate-800 rounded-xl p-1">
+            <button data-speed="1" class="speed-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer bg-slate-800 text-white">1x</button>
+            <button data-speed="3" class="speed-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer text-slate-400 hover:text-white">3x</button>
+            <button data-speed="10" class="speed-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer text-slate-400 hover:text-white">10x</button>
+          </div>
+
+          <button id="btnReset" class="inline-flex items-center justify-center gap-1 px-3.5 py-2.5 rounded-xl text-sm font-medium bg-slate-800/80 hover:bg-rose-950/70 hover:text-rose-300 hover:border-rose-800/70 text-slate-300 border border-slate-700 transition cursor-pointer">
+            重置模擬
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- 2. 投入資金與策略參數設定面板 -->
+    <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-lg">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
+
+        <!-- 投入資金輸入框 -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <label for="inputCapital" class="text-xs font-semibold text-slate-300">投入資金 (新台幣元)</label>
+            <span id="maxLotsHint" class="text-xs text-blue-400 tabular-nums">最高可做 2 口</span>
+          </div>
+          <div class="relative">
+            <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-medium">$</span>
+            <input
+              id="inputCapital"
+              type="number"
+              min="35050"
+              step="5000"
+              value="100000"
+              class="w-full bg-slate-950 border border-slate-700 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 rounded-xl pl-7 pr-3 py-2 text-sm font-semibold text-white tabular-nums outline-none transition"
+            />
+          </div>
+          <p id="capitalError" class="text-xs text-rose-400 hidden">不可低於微台單口保證金 35,050 元</p>
+          <p id="capitalSubHint" class="text-[11px] text-slate-500">微台單口保證金門檻：35,050 元</p>
+        </div>
+
+        <!-- 操作口數輸入框 -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <label for="inputLots" class="text-xs font-semibold text-slate-300">操作口數 (微台 TMF)</label>
+            <span id="marginUsageHint" class="text-xs text-slate-400 tabular-nums">保證金占用 35.1%</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btnLotMinus" class="w-10 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold transition cursor-pointer">-</button>
+            <input
+              id="inputLots"
+              type="number"
+              min="1"
+              max="2"
+              value="1"
+              class="w-full text-center bg-slate-950 border border-slate-700 focus:border-blue-500 rounded-xl py-2 text-sm font-semibold text-white tabular-nums outline-none"
+            />
+            <button id="btnLotPlus" class="w-10 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold transition cursor-pointer">+</button>
+          </div>
+          <p class="text-[11px] text-slate-500">每點損益：<span id="pointValueDisplay" class="text-slate-300 tabular-nums">$10</span> / 點</p>
+        </div>
+
+        <!-- 停利檔位 (Fibonacci) -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-300">停利檔位 (Fibonacci)</span>
+            <span class="text-[11px] text-slate-500">波幅 × 係數</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+            <button data-tp="0.382" class="tp-btn py-2 rounded-lg text-xs font-semibold transition cursor-pointer bg-blue-600 text-white shadow">0.382</button>
+            <button data-tp="0.5" class="tp-btn py-2 rounded-lg text-xs font-semibold transition cursor-pointer text-slate-400 hover:text-white">0.5</button>
+            <button data-tp="0.618" class="tp-btn py-2 rounded-lg text-xs font-semibold transition cursor-pointer text-slate-400 hover:text-white">0.618</button>
+          </div>
+          <p class="text-[11px] text-slate-500">進場瞬間依近 34 根波幅鎖定目標價</p>
+        </div>
+
+        <!-- 停損緩衝 (點) -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-300">停損緩衝 (點)</span>
+            <span class="text-[11px] text-slate-500">波段極值外緣</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+            <button data-sl="0" class="sl-btn py-2 rounded-lg text-xs font-semibold transition cursor-pointer bg-blue-600 text-white shadow">0 點</button>
+            <button data-sl="10" class="sl-btn py-2 rounded-lg text-xs font-semibold transition cursor-pointer text-slate-400 hover:text-white">10 點</button>
+            <button data-sl="30" class="sl-btn py-2 rounded-lg text-xs font-semibold transition cursor-pointer text-slate-400 hover:text-white">30 點</button>
+          </div>
+          <p class="text-[11px] text-slate-500">跌破/突破結構極值外緣即無條件出場</p>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- 3. 即時資金與報酬率 KPI 卡片區 -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+      <!-- KPI 1: 目前總資金 -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-400">目前總資金 (含浮動損益)</span>
+          <span class="text-[11px] px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">TWD</span>
+        </div>
+        <div class="mt-2">
+          <div id="kpiTotalEquity" class="text-2xl font-bold text-white tabular-nums">$100,000</div>
+          <div class="text-xs text-slate-400 mt-1 tabular-nums">
+            初始本金：<span id="kpiInitialCapital" class="text-slate-300">$100,000</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI 2: 累計報酬率 ROI 與 已實現損益 -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-400">累計報酬率 (ROI)</span>
+          <span id="kpiRealizedPtsBadge" class="text-[11px] px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 tabular-nums">0.0 點</span>
+        </div>
+        <div class="mt-2">
+          <div id="kpiTotalRoi" class="text-2xl font-bold text-slate-200 tabular-nums">0.00%</div>
+          <div class="text-xs text-slate-400 mt-1 tabular-nums">
+            已實現損益：<span id="kpiRealizedTwd" class="font-semibold text-slate-200">$0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI 3: 目前持倉狀態 -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-400">目前持倉狀態</span>
+          <span id="kpiPosBadge" class="text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">空手觀望</span>
+        </div>
+        <div class="mt-2">
+          <div class="flex items-baseline justify-between gap-2">
+            <span id="kpiUnrealized" class="text-xl font-bold text-slate-400 tabular-nums">--</span>
+            <span id="kpiUnrealizedRoi" class="text-xs font-semibold text-slate-500 tabular-nums">浮動 0.00%</span>
+          </div>
+          <div id="kpiPosLevels" class="text-[11px] text-slate-400 mt-1 tabular-nums truncate">
+            進場：--｜TP：--｜SL：--
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI 4: 模擬交易統計 -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-400">模擬統計 (已平倉)</span>
+          <span id="kpiWinLossCount" class="text-[11px] px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 tabular-nums">0 勝 / 0 敗</span>
+        </div>
+        <div class="mt-2 flex items-baseline justify-between">
+          <div>
+            <div id="kpiWinRate" class="text-2xl font-bold text-white tabular-nums">--%</div>
+            <div class="text-xs text-slate-400 mt-1">策略勝率</div>
+          </div>
+          <div class="text-right">
+            <div id="kpiTradeCount" class="text-xl font-bold text-blue-400 tabular-nums">0</div>
+            <div class="text-xs text-slate-400 mt-1">平倉筆數</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 & 5. 主圖表區 + 兩儀天地人共振儀表板 + 即時警示日誌 -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+
+      <!-- 左側主區 (9欄)：K線圖 + 四大共振燈號 -->
+      <div class="xl:col-span-9 space-y-4">
+
+        <!-- 互動式 1分K 專業 K 線圖 -->
+        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 sm:p-4 shadow-lg">
+          <!-- 圖表頂部圖例與十字線 OHLCV 讀數 -->
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-2 pb-3 mb-2 border-b border-slate-800/80">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+              <span class="font-bold text-white">TMF 1M</span>
+              <span class="inline-flex items-center gap-1 text-amber-400"><span class="w-3 h-0.5 bg-amber-400 inline-block"></span>EMA 60 (兩儀線)</span>
+              <span class="inline-flex items-center gap-1 text-sky-400"><span class="w-3 h-0.5 bg-sky-400 inline-block"></span>Vol MA20</span>
+              <span class="inline-flex items-center gap-1 text-purple-400"><span class="w-3 h-2 bg-purple-500/20 border border-purple-500/50 inline-block rounded-sm"></span>Fib 0.382~0.618</span>
+            </div>
+            <!-- 滑鼠懸停 OHLCV 資訊列 -->
+            <div id="chartOhlcBar" class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs tabular-nums text-slate-300">
+              <span id="ohlcTime" class="text-slate-400">--</span>
+              <span>開 <strong id="ohlcO" class="text-white">--</strong></span>
+              <span>高 <strong id="ohlcH" class="text-rose-400">--</strong></span>
+              <span>低 <strong id="ohlcL" class="text-emerald-400">--</strong></span>
+              <span>收 <strong id="ohlcC" class="text-white">--</strong></span>
+              <span>量 <strong id="ohlcV" class="text-sky-300">--</strong></span>
+              <span>EMA60 <strong id="ohlcEma" class="text-amber-400">--</strong></span>
+            </div>
+          </div>
+
+          <!-- HTML5 Canvas 容器 -->
+          <div id="chartContainer" class="relative w-full h-[380px] sm:h-[460px] select-none">
+            <canvas id="klineCanvas" class="w-full h-full block cursor-crosshair rounded-xl"></canvas>
+          </div>
+        </div>
+
+        <!-- 5. 「兩儀 × 天地人」即時共振狀態儀表板 -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <!-- 燈號 1：兩儀 (趨勢濾網) -->
+          <div id="cardYinYang" class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 transition">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-slate-300">兩儀｜趨勢濾網</span>
+              <span id="badgeYinYang" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 text-slate-300">--</span>
+            </div>
+            <div id="valYinYang" class="text-base font-bold text-white">--</div>
+            <p id="descYinYang" class="text-[11px] text-slate-400 mt-1 tabular-nums">收盤 vs EMA60</p>
+          </div>
+
+          <!-- 燈號 2：天時 (時間轉折) -->
+          <div id="cardHeaven" class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 transition">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-slate-300">天時｜時間轉折</span>
+              <span id="badgeHeaven" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 text-slate-400">未觸發</span>
+            </div>
+            <div id="valHeaven" class="text-base font-bold text-slate-200 tabular-nums">--</div>
+            <p id="descHeaven" class="text-[11px] text-slate-400 mt-1">費波時間窗：5, 8, 13, 21 根</p>
+          </div>
+
+          <!-- 燈號 3：地利 (費波那空間) -->
+          <div id="cardEarth" class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 transition">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-slate-300">地利｜費波那空間</span>
+              <span id="badgeEarth" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 text-slate-400">區間外</span>
+            </div>
+            <div id="valEarth" class="text-sm font-bold text-slate-200 tabular-nums">-- ~ --</div>
+            <p id="descEarth" class="text-[11px] text-slate-400 mt-1 tabular-nums">34K 波段高低：-- / --</p>
+          </div>
+
+          <!-- 燈號 4：人和 (量能動能) -->
+          <div id="cardHuman" class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 transition">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-slate-300">人和｜量能動能</span>
+              <span id="badgeHuman" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 text-slate-400">量能不足</span>
+            </div>
+            <div id="valHuman" class="text-base font-bold text-slate-200 tabular-nums">--</div>
+            <p id="descHuman" class="text-[11px] text-slate-400 mt-1 tabular-nums">門檻 (1.2×MA20)：--</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右側欄 (3欄)：即時進出場警示日誌 -->
+      <div class="xl:col-span-3 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-lg flex flex-col h-[420px] xl:h-auto xl:max-h-[650px]">
+        <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-800">
+          <h2 class="text-sm font-bold text-white flex items-center gap-2">
+            <span>⚡ 即時訊號警示日誌</span>
+          </h2>
+          <span id="logCountBadge" class="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 tabular-nums">0 則</span>
+        </div>
+        <div id="signalLogList" class="flex-1 overflow-y-auto space-y-2.5 pr-1 text-xs">
+          <!-- 動態寫入訊號卡片 -->
+        </div>
+      </div>
+
+    </div>
+
+    <!-- 7. 已平倉交易明細表 -->
+    <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-lg">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-800">
+        <div>
+          <h2 class="text-sm sm:text-base font-bold text-white">已平倉交易明細表</h2>
+          <p class="text-xs text-slate-400 mt-0.5">單筆損益金額與報酬率會隨上方「投入資金」與「操作口數」即時重新換算</p>
+        </div>
+        <div class="text-xs text-slate-400 tabular-nums">
+          最新交易顯示於最上方
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs sm:text-sm">
+          <thead>
+            <tr class="border-b border-slate-800 text-slate-400 text-xs">
+              <th class="py-2.5 px-3 font-semibold whitespace-nowrap">#</th>
+              <th class="py-2.5 px-3 font-semibold whitespace-nowrap">進場時間 → 出場時間</th>
+              <th class="py-2.5 px-3 font-semibold whitespace-nowrap">方向</th>
+              <th class="py-2.5 px-3 font-semibold whitespace-nowrap text-right">進場價</th>
+              <th class="py-2.5 px-3 font-semibold whitespace-nowrap text-right">出場價</th>
+              <th class="py-2.5 px-3 font-semibold whitespace-nowrap text-center">出場原因</th>
+              <th class="py-2.5 px-3 font-semibold whitespace-nowrap text-right">損益點數</th>
+              <th class="py-2.5 px-3 font-semibold whitespace-nowrap text-right">損益金額 (元)</th>
+              <th class="py-2.5 px-3 font-semibold whitespace-nowrap text-right">單筆報酬率</th>
+            </tr>
+          </thead>
+          <tbody id="tradesTableBody" class="divide-y divide-slate-800/70 tabular-nums">
+            <tr>
+              <td colspan="9" class="py-8 text-center text-slate-500">尚無已平倉紀錄，系統正即時監控三維共振訊號中...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- 核心 JavaScript 邏輯 -->
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. 系統常數與全域狀態管理
+      // =========================================================================
+      const MARGIN_PER_LOT = 35050; // 微台單口保證金
+      const POINT_VALUE = 10;       // 微台每點 10 元
+      const LOOKBACK_BARS = 34;     // 費波那契波段計算週期
+      const FIB_TIME_WINDOWS = new Set([5, 8, 13, 21]);
+      const MAX_VISIBLE_BARS = 95;  // 畫面上同時顯示的 K 棒數量
+      const MAX_STORED_BARS = 300;  // 記憶體保留最大 K 棒數
+
+      const state = {
+        // 使用者設定參數
+        initialCapital: 100000,
+        lots: 1,
+        tpFibRatio: 0.382,
+        slBufferPts: 0,
+
+        // 播放控制
+        isPlaying: true,
+        speed: 1, // 1x = 900ms, 3x = 300ms, 10x = 90ms
+        timerId: null,
+
+        // K 棒與指標資料
+        bars: [], // { idx, timeStr, open, high, low, close, volume, ema60, volMa20 }
+        barCounter: 0,
+        currentDate: new Date(2026, 10, 27, 8, 45, 0),
+
+        // 模擬行情狀態機 (產生具真實趨勢、波段拉回與量能變化的 1分K)
+        sim: {
+          price: 39400,
+          trend: 1,          // 1=偏多結構, -1=偏空結構
+          phase: 'impulse',  // 'impulse'(推進浪) | 'pullback'(拉回測試Fib)
+          phaseBars: 0,
+          phaseTarget: 16,
+          waveOrigin: 39340,
+          wavePeak: 39460,
+        },
+
+        // 持倉與交易紀錄
+        position: null, // { side: 1|-1, entryPrice, entryTime, entryIdx, tpPrice, slPrice, swingHigh, swingLow }
+        closedTrades: [], // { id, side, entryTime, exitTime, entryPrice, exitPrice, reason, pnlPts }
+        markers: [],      // { barIdx, type: 'L'|'S'|'TP'|'SL', price, label }
+        logs: [],         // { timeStr, type: 'entry-l'|'entry-s'|'tp'|'sl'|'info', title, detail }
+
+        // 最新共振狀態 (供儀表板顯示)
+        resonance: {
+          yinYang: 1,
+          ema60: 39400,
+          barsFromLow: 0,
+          barsFromHigh: 0,
+          heavenOk: false,
+          swingHigh: 0,
+          swingLow: 0,
+          swingRange: 0,
+          fib382: 0,
+          fib618: 0,
+          earthOk: false,
+          currVol: 0,
+          volThreshold: 0,
+          humanOk: false,
+        },
+
+        // Canvas 互動狀態
+        hoverIndex: null, // 相對於目前可見切片的索引
+      };
+
+      // =========================================================================
+      // 2. DOM 元素參照
+      // =========================================================================
+      const el = {
+        liveDot: document.getElementById('liveDot'),
+        liveStatusText: document.getElementById('liveStatusText'),
+        headerTime: document.getElementById('headerTime'),
+        headerPrice: document.getElementById('headerPrice'),
+        btnTogglePlay: document.getElementById('btnTogglePlay'),
+        playIcon: document.getElementById('playIcon'),
+        playLabel: document.getElementById('playLabel'),
+        btnStep: document.getElementById('btnStep'),
+        btnReset: document.getElementById('btnReset'),
+        speedBtns: document.querySelectorAll('.speed-btn'),
+
+        inputCapital: document.getElementById('inputCapital'),
+        capitalError: document.getElementById('capitalError'),
+        maxLotsHint: document.getElementById('maxLotsHint'),
+        inputLots: document.getElementById('inputLots'),
+        btnLotMinus: document.getElementById('btnLotMinus'),
+        btnLotPlus: document.getElementById('btnLotPlus'),
+        marginUsageHint: document.getElementById('marginUsageHint'),
+        pointValueDisplay: document.getElementById('pointValueDisplay'),
+        tpBtns: document.querySelectorAll('.tp-btn'),
+        slBtns: document.querySelectorAll('.sl-btn'),
+
+        kpiTotalEquity: document.getElementById('kpiTotalEquity'),
+        kpiInitialCapital: document.getElementById('kpiInitialCapital'),
+        kpiTotalRoi: document.getElementById('kpiTotalRoi'),
+        kpiRealizedTwd: document.getElementById('kpiRealizedTwd'),
+        kpiRealizedPtsBadge: document.getElementById('kpiRealizedPtsBadge'),
+        kpiPosBadge: document.getElementById('kpiPosBadge'),
+        kpiUnrealized: document.getElementById('kpiUnrealized'),
+        kpiUnrealizedRoi: document.getElementById('kpiUnrealizedRoi'),
+        kpiPosLevels: document.getElementById('kpiPosLevels'),
+        kpiWinRate: document.getElementById('kpiWinRate'),
+        kpiTradeCount: document.getElementById('kpiTradeCount'),
+        kpiWinLossCount: document.getElementById('kpiWinLossCount'),
+
+        ohlcTime: document.getElementById('ohlcTime'),
+        ohlcO: document.getElementById('ohlcO'),
+        ohlcH: document.getElementById('ohlcH'),
+        ohlcL: document.getElementById('ohlcL'),
+        ohlcC: document.getElementById('ohlcC'),
+        ohlcV: document.getElementById('ohlcV'),
+        ohlcEma: document.getElementById('ohlcEma'),
+
+        cardYinYang: document.getElementById('cardYinYang'),
+        badgeYinYang: document.getElementById('badgeYinYang'),
+        valYinYang: document.getElementById('valYinYang'),
+        descYinYang: document.getElementById('descYinYang'),
+
+        cardHeaven: document.getElementById('cardHeaven'),
+        badgeHeaven: document.getElementById('badgeHeaven'),
+        valHeaven: document.getElementById('valHeaven'),
+
+        cardEarth: document.getElementById('cardEarth'),
+        badgeEarth: document.getElementById('badgeEarth'),
+        valEarth: document.getElementById('valEarth'),
+        descEarth: document.getElementById('descEarth'),
+
+        cardHuman: document.getElementById('cardHuman'),
+        badgeHuman: document.getElementById('badgeHuman'),
+        valHuman: document.getElementById('valHuman'),
+        descHuman: document.getElementById('descHuman'),
+
+        signalLogList: document.getElementById('signalLogList'),
+        logCountBadge: document.getElementById('logCountBadge'),
+        tradesTableBody: document.getElementById('tradesTableBody'),
+
+        chartContainer: document.getElementById('chartContainer'),
+        canvas: document.getElementById('klineCanvas'),
+      };
+
+      const ctx = el.canvas.getContext('2d');
+
+      // =========================================================================
+      // 3. 工具函式
+      // =========================================================================
+      function formatTime(date) {
+        const m = String(date.getMonth() + 1).padStart(2, '0');
+        const d = String(date.getDate()).padStart(2, '0');
+        const hh = String(date.getHours()).padStart(2, '0');
+        const mm = String(date.getMinutes()).padStart(2, '0');
+        return `${m}-${d} ${hh}:${mm}`;
+      }
+
+      function fmtMoney(val, showSign = false) {
+        const rounded = Math.round(val);
+        const sign = showSign ? (rounded > 0 ? '+' : rounded < 0 ? '-' : '') : (rounded < 0 ? '-' : '');
+        return `${sign}$${Math.abs(rounded).toLocaleString('zh-TW')}`;
+      }
+
+      function fmtSign(val, decimals = 1) {
+        const fixed = Math.abs(val).toFixed(decimals);
+        return val > 0 ? `+${fixed}` : val < 0 ? `-${fixed}` : fixed;
+      }
+
+      function addLog(timeStr, type, title, detail) {
+        state.logs.unshift({ timeStr, type, title, detail });
+        if (state.logs.length > 60) state.logs.pop();
+        renderLogs();
+      }
+
+      // =========================================================================
+      // 4. 模擬行情生成器 (具備自然波段推進、Fib拉回與量能脈衝)
+      // =========================================================================
+      function generateNextBar(isWarmup = false) {
+        const sim = state.sim;
+        const open = sim.price;
+
+        sim.phaseBars++;
+
+        // 決定趨勢與拉回節奏，讓 1分K 走勢貼近真實期指波段
+        let drift = 0;
+        let volatility = 11;
+        let volBase = 150 + Math.random() * 90;
+
+        if (sim.phase === 'impulse') {
+          drift = sim.trend * (4.5 + Math.random() * 7.5);
+          volatility = 12;
+          if (sim.phaseBars >= sim.phaseTarget) {
+            // 轉為拉回測試區間，目標 5~13 根 K 棒 (呼應費波那契時間窗)
+            sim.phase = 'pullback';
+            sim.phaseBars = 0;
+            const fibPullbackLens = [5, 8, 8, 13];
+            sim.phaseTarget = fibPullbackLens[Math.floor(Math.random() * fibPullbackLens.length)];
+          }
+        } else {
+          // 拉回階段：逆著主趨勢溫和回檔至 0.382 ~ 0.618 區間
+          drift = -sim.trend * (5.0 + Math.random() * 6.5);
+          volatility = 10;
+          // 在拉回末端 (第 5 / 8 / 13 根) 容易出現量能承接或反轉動能
+          if (sim.phaseBars === sim.phaseTarget || sim.phaseBars === 5 || sim.phaseBars === 8) {
+            volBase = 260 + Math.random() * 140;
+          }
+          if (sim.phaseBars >= sim.phaseTarget) {
+            sim.phase = 'impulse';
+            sim.phaseBars = 0;
+            sim.phaseTarget = 12 + Math.floor(Math.random() * 14);
+            // 約 28% 機率發生大趨勢反轉 (陰陽切換)
+            if (Math.random() < 0.28) {
+              sim.trend = -sim.trend;
+            }
+          }
+        }
+
+        const noise = (Math.random() - 0.5) * 2 * volatility;
+        let close = Math.round(open + drift + noise);
+
+        // 限制合理價格範圍 (38,200 ~ 40,800)
+        if (close < 38200) { close = 38220; sim.trend = 1; }
+        if (close > 40800) { close = 40780; sim.trend = -1; }
+
+        const upperWick = Math.round(Math.random() * 10);
+        const lowerWick = Math.round(Math.random() * 10);
+        const high = Math.max(open, close) + upperWick;
+        const low = Math.min(open, close) - lowerWick;
+        const volume = Math.round(volBase + Math.abs(close - open) * 4.5);
+
+        sim.price = close;
+
+        // 推進時間 (+1 分鐘)
+        state.currentDate = new Date(state.currentDate.getTime() + 60 * 1000);
+        const timeStr = formatTime(state.currentDate);
+
+        // 計算 EMA 60
+        const k = 2 / (60 + 1);
+        const prevEma = state.bars.length > 0 ? state.bars[state.bars.length - 1].ema60 : close;
+        const ema60 = prevEma + k * (close - prevEma);
+
+        const bar = {
+          idx: state.barCounter++,
+          timeStr,
+          open,
+          high,
+          low,
+          close,
+          volume,
+          ema60,
+          volMa20: volume,
+        };
+
+        state.bars.push(bar);
+        if (state.bars.length > MAX_STORED_BARS) {
+          state.bars.shift();
+        }
+
+        // 計算 Vol MA20
+        const volSlice = state.bars.slice(-20);
+        bar.volMa20 = volSlice.reduce((sum, b) => sum + b.volume, 0) / volSlice.length;
+
+        // 若非預熱階段，執行策略演算
+        if (!isWarmup && state.bars.length >= 60) {
+          evaluateStrategy(bar);
+        } else if (state.bars.length >= LOOKBACK_BARS) {
+          computeResonanceOnly(bar);
+        }
+      }
+
+      // =========================================================================
+      // 5. 策略核心演算法：「費波那契 × 兩儀 × 天地人」
+      // =========================================================================
+      function computeResonanceOnly(bar) {
+        const recent = state.bars.slice(-LOOKBACK_BARS);
+        let swingHigh = -Infinity;
+        let swingLow = Infinity;
+        let highPos = 0;
+        let lowPos = 0;
+
+        for (let i = 0; i < recent.length; i++) {
+          if (recent[i].high >= swingHigh) {
+            swingHigh = recent[i].high;
+            highPos = i;
+          }
+          if (recent[i].low <= swingLow) {
+            swingLow = recent[i].low;
+            lowPos = i;
+          }
+        }
+
+        const swingRange = swingHigh - swingLow;
+        const yinYang = bar.close > bar.ema60 ? 1 : -1;
+
+        const barsFromLow = recent.length - 1 - lowPos;
+        const barsFromHigh = recent.length - 1 - highPos;
+        const heavenOk = FIB_TIME_WINDOWS.has(barsFromLow) || FIB_TIME_WINDOWS.has(barsFromHigh);
+
+        let fib382, fib618, earthOk;
+        if (yinYang === 1) {
+          fib382 = swingHigh - swingRange * 0.382;
+          fib618 = swingHigh - swingRange * 0.618;
+          earthOk = swingRange >= 20 && bar.low <= fib382 && bar.close >= fib618;
+        } else {
+          fib382 = swingLow + swingRange * 0.382;
+          fib618 = swingLow + swingRange * 0.618;
+          earthOk = swingRange >= 20 && bar.high >= fib382 && bar.close <= fib618;
+        }
+
+        const volThreshold = bar.volMa20 * 1.2;
+        const humanOk = bar.volume > volThreshold;
+
+        state.resonance = {
+          yinYang,
+          ema60: bar.ema60,
+          barsFromLow,
+          barsFromHigh,
+          heavenOk,
+          swingHigh,
+          swingLow,
+          swingRange,
+          fib382,
+          fib618,
+          earthOk,
+          currVol: bar.volume,
+          volThreshold,
+          humanOk,
+        };
+
+        return state.resonance;
+      }
+
+      function evaluateStrategy(bar) {
+        const res = computeResonanceOnly(bar);
+
+        // 步驟 A：若目前持有部位，檢查停損 / 停利
+        if (state.position) {
+          const pos = state.position;
+          let exitReason = null;
+          let exitPrice = null;
+
+          if (pos.side === 1) {
+            if (bar.low <= pos.slPrice) {
+              exitReason = '停損';
+              exitPrice = Math.round(pos.slPrice);
+            } else if (bar.high >= pos.tpPrice) {
+              exitReason = '停利';
+              exitPrice = Math.round(pos.tpPrice);
+            }
+          } else {
+            if (bar.high >= pos.slPrice) {
+              exitReason = '停損';
+              exitPrice = Math.round(pos.slPrice);
+            } else if (bar.low <= pos.tpPrice) {
+              exitReason = '停利';
+              exitPrice = Math.round(pos.tpPrice);
+            }
+          }
+
+          if (exitReason) {
+            const pnlPts = pos.side === 1 ? (exitPrice - pos.entryPrice) : (pos.entryPrice - exitPrice);
+            const pnlTwd = pnlPts * POINT_VALUE * state.lots;
+            const roi = (pnlTwd / state.initialCapital) * 100;
+
+            const trade = {
+              id: state.closedTrades.length + 1,
+              side: pos.side,
+              entryTime: pos.entryTime,
+              exitTime: bar.timeStr,
+              entryPrice: pos.entryPrice,
+              exitPrice,
+              reason: exitReason,
+              pnlPts,
+            };
+            state.closedTrades.unshift(trade);
+
+            // 圖表標記出場點
+            state.markers.push({
+              barIdx: bar.idx,
+              type: exitReason === '停利' ? 'TP' : 'SL',
+              price: exitPrice,
+              label: `${exitReason} ${fmtSign(pnlPts, 0)}`,
+            });
+
+            addLog(
+              bar.timeStr,
+              exitReason === '停利' ? 'tp' : 'sl',
+              `${pos.side === 1 ? '多單(L)' : '空單(S)'} ${exitReason}出場 @ ${exitPrice.toLocaleString()}`,
+              `損益 ${fmtSign(pnlPts, 0)} 點 (${fmtMoney(pnlTwd, true)} / ${fmtSign(roi, 2)}%)`
+            );
+
+            state.position = null;
+            renderTradesTable();
+            return;
+          }
+        }
+
+        // 步驟 B：若目前空手，檢查三維共振進場
+        if (!state.position && res.heavenOk && res.earthOk && res.humanOk) {
+          const side = res.yinYang;
+          const entryPrice = bar.close;
+          const tpPrice = side === 1
+            ? Math.round(entryPrice + res.swingRange * state.tpFibRatio)
+            : Math.round(entryPrice - res.swingRange * state.tpFibRatio);
+          const slPrice = side === 1
+            ? Math.round(res.swingLow - state.slBufferPts)
+            : Math.round(res.swingHigh + state.slBufferPts);
+
+          // 確保停損點合理在進場價的正確一側
+          const safeSl = side === 1 ? Math.min(slPrice, entryPrice - 15) : Math.max(slPrice, entryPrice + 15);
+          const safeTp = side === 1 ? Math.max(tpPrice, entryPrice + 15) : Math.min(tpPrice, entryPrice - 15);
+
+          state.position = {
+            side,
+            entryPrice,
+            entryTime: bar.timeStr,
+            entryIdx: bar.idx,
+            tpPrice: safeTp,
+            slPrice: safeSl,
+            swingHigh: res.swingHigh,
+            swingLow: res.swingLow,
+          };
+
+          state.markers.push({
+            barIdx: bar.idx,
+            type: side === 1 ? 'L' : 'S',
+            price: entryPrice,
+            label: side === 1 ? 'L 進場' : 'S 進場',
+          });
+
+          addLog(
+            bar.timeStr,
+            side === 1 ? 'entry-l' : 'entry-s',
+            `${side === 1 ? '做多(L)' : '做空(S)'} 共振進場 @ ${entryPrice.toLocaleString()}`,
+            `TP: ${safeTp.toLocaleString()} ｜ SL: ${safeSl.toLocaleString()} (停利檔 ${state.tpFibRatio})`
+          );
+        }
+      }
+
+      // =========================================================================
+      // 6. UI 渲染邏輯 (KPI、共振燈號、日誌、明細表)
+      // =========================================================================
+      function updateAllUI() {
+        const latestBar = state.bars[state.bars.length - 1];
+        if (!latestBar) return;
+
+        // 1. 頂部即時時間與報價
+        el.headerTime.textContent = latestBar.timeStr;
+        el.headerPrice.textContent = latestBar.close.toLocaleString();
+        const isUp = latestBar.close >= latestBar.open;
+        el.headerPrice.className = `text-base font-bold tabular-nums ${isUp ? 'text-rose-400' : 'text-emerald-400'}`;
+
+        // 2. 計算已實現與浮動損益
+        const totalRealizedPts = state.closedTrades.reduce((s, t) => s + t.pnlPts, 0);
+        const totalRealizedTwd = totalRealizedPts * POINT_VALUE * state.lots;
+
+        let unrealizedPts = 0;
+        let unrealizedTwd = 0;
+        if (state.position) {
+          unrealizedPts = state.position.side === 1
+            ? (latestBar.close - state.position.entryPrice)
+            : (state.position.entryPrice - latestBar.close);
+          unrealizedTwd = unrealizedPts * POINT_VALUE * state.lots;
+        }
+
+        const totalEquity = state.initialCapital + totalRealizedTwd + unrealizedTwd;
+        const totalRoi = ((totalRealizedTwd + unrealizedTwd) / state.initialCapital) * 100;
+        const unrealizedRoi = (unrealizedTwd / state.initialCapital) * 100;
+
+        // 更新 KPI 1：總資金
+        el.kpiTotalEquity.textContent = fmtMoney(totalEquity);
+        el.kpiInitialCapital.textContent = fmtMoney(state.initialCapital);
+
+        // 更新 KPI 2：累計報酬率與已實現
+        el.kpiTotalRoi.textContent = `${fmtSign(totalRoi, 2)}%`;
+        el.kpiTotalRoi.className = `text-2xl font-bold tabular-nums ${totalRoi > 0 ? 'text-rose-400' : totalRoi < 0 ? 'text-emerald-400' : 'text-slate-200'}`;
+        el.kpiRealizedTwd.textContent = fmtMoney(totalRealizedTwd, true);
+        el.kpiRealizedTwd.className = `font-semibold ${totalRealizedTwd > 0 ? 'text-rose-400' : totalRealizedTwd < 0 ? 'text-emerald-400' : 'text-slate-200'}`;
+        el.kpiRealizedPtsBadge.textContent = `${fmtSign(totalRealizedPts, 1)} 點`;
+
+        // 更新 KPI 3：持倉狀態
+        if (state.position) {
+          const p = state.position;
+          const isLong = p.side === 1;
+          el.kpiPosBadge.textContent = isLong ? `做多 L (${state.lots}口)` : `做空 S (${state.lots}口)`;
+          el.kpiPosBadge.className = `text-xs font-bold px-2 py-0.5 rounded-md ${isLong ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40' : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'}`;
+
+          el.kpiUnrealized.textContent = `${fmtSign(unrealizedPts, 0)} 點 (${fmtMoney(unrealizedTwd, true)})`;
+          el.kpiUnrealized.className = `text-lg font-bold tabular-nums ${unrealizedPts > 0 ? 'text-rose-400' : unrealizedPts < 0 ? 'text-emerald-400' : 'text-slate-200'}`;
+
+          el.kpiUnrealizedRoi.textContent = `浮動 ${fmtSign(unrealizedRoi, 2)}%`;
+          el.kpiUnrealizedRoi.className = `text-xs font-semibold tabular-nums ${unrealizedRoi > 0 ? 'text-rose-400' : unrealizedRoi < 0 ? 'text-emerald-400' : 'text-slate-400'}`;
+
+          el.kpiPosLevels.textContent = `進 ${p.entryPrice.toLocaleString()}｜TP ${p.tpPrice.toLocaleString()}｜SL ${p.slPrice.toLocaleString()}`;
+        } else {
+          el.kpiPosBadge.textContent = '空手觀望';
+          el.kpiPosBadge.className = 'text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-800 text-slate-400';
+          el.kpiUnrealized.textContent = '--';
+          el.kpiUnrealized.className = 'text-xl font-bold text-slate-500 tabular-nums';
+          el.kpiUnrealizedRoi.textContent = '浮動 0.00%';
+          el.kpiUnrealizedRoi.className = 'text-xs font-semibold text-slate-500 tabular-nums';
+          el.kpiPosLevels.textContent = '進場：--｜TP：--｜SL：--';
+        }
+
+        // 更新 KPI 4：統計
+        const totalTrades = state.closedTrades.length;
+        const winTrades = state.closedTrades.filter(t => t.pnlPts > 0).length;
+        const lossTrades = totalTrades - winTrades;
+        el.kpiTradeCount.textContent = totalTrades;
+        el.kpiWinLossCount.textContent = `${winTrades} 勝 / ${lossTrades} 敗`;
+        el.kpiWinRate.textContent = totalTrades > 0 ? `${((winTrades / totalTrades) * 100).toFixed(1)}%` : '--%';
+
+        // 3. 更新「兩儀 × 天地人」四大共振燈號
+        const r = state.resonance;
+
+        // 兩儀
+        if (r.yinYang === 1) {
+          el.cardYinYang.className = 'bg-rose-950/25 border border-rose-500/40 rounded-2xl p-3.5 transition';
+          el.badgeYinYang.textContent = '陽 (多方主導)';
+          el.badgeYinYang.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/20 text-rose-400';
+          el.valYinYang.textContent = '只找做多 (L) 機會';
+        } else {
+          el.cardYinYang.className = 'bg-emerald-950/25 border border-emerald-500/40 rounded-2xl p-3.5 transition';
+          el.badgeYinYang.textContent = '陰 (空方主導)';
+          el.badgeYinYang.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-400';
+          el.valYinYang.textContent = '只找做空 (S) 機會';
+        }
+        el.descYinYang.textContent = `現價 ${latestBar.close.toLocaleString()} vs EMA60 ${Math.round(r.ema60).toLocaleString()}`;
+
+        // 天時
+        el.cardHeaven.className = r.heavenOk
+          ? 'bg-amber-950/30 border border-amber-500/50 rounded-2xl p-3.5 transition'
+          : 'bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 transition';
+        el.badgeHeaven.textContent = r.heavenOk ? '轉折窗口開啟' : '等待窗口';
+        el.badgeHeaven.className = r.heavenOk
+          ? 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300'
+          : 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 text-slate-400';
+        el.valHeaven.textContent = `距低點 ${r.barsFromLow}K ｜ 距高點 ${r.barsFromHigh}K`;
+
+        // 地利
+        el.cardEarth.className = r.earthOk
+          ? 'bg-purple-950/30 border border-purple-500/50 rounded-2xl p-3.5 transition'
+          : 'bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 transition';
+        el.badgeEarth.textContent = r.earthOk ? '進入 Fib 區間' : '區間外';
+        el.badgeEarth.className = r.earthOk
+          ? 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-purple-500/20 text-purple-300'
+          : 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 text-slate-400';
+        const fMin = Math.round(Math.min(r.fib382, r.fib618));
+        const fMax = Math.round(Math.max(r.fib382, r.fib618));
+        el.valEarth.textContent = `${fMin.toLocaleString()} ~ ${fMax.toLocaleString()}`;
+        el.descEarth.textContent = `34K 高低：${r.swingHigh.toLocaleString()} / ${r.swingLow.toLocaleString()} (幅 ${r.swingRange}點)`;
+
+        // 人和
+        el.cardHuman.className = r.humanOk
+          ? 'bg-sky-950/30 border border-sky-500/50 rounded-2xl p-3.5 transition'
+          : 'bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 transition';
+        el.badgeHuman.textContent = r.humanOk ? '量能達標' : '量能不足';
+        el.badgeHuman.className = r.humanOk
+          ? 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-500/20 text-sky-300'
+          : 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 text-slate-400';
+        el.valHuman.textContent = `當根量 ${r.currVol.toLocaleString()} 口`;
+        el.descHuman.textContent = `門檻 (1.2×MA20)：${Math.round(r.volThreshold).toLocaleString()} 口`;
+
+        // 4. 更新 OHLCV 列 (若沒有 hover 則顯示最新一根)
+        if (state.hoverIndex === null) {
+          updateOhlcBar(latestBar);
+        }
+
+        // 5. 重繪 K 線圖
+        drawChart();
+      }
+
+      function updateOhlcBar(bar) {
+        if (!bar) return;
+        el.ohlcTime.textContent = bar.timeStr;
+        el.ohlcO.textContent = bar.open.toLocaleString();
+        el.ohlcH.textContent = bar.high.toLocaleString();
+        el.ohlcL.textContent = bar.low.toLocaleString();
+        el.ohlcC.textContent = bar.close.toLocaleString();
+        el.ohlcC.className = bar.close >= bar.open ? 'text-rose-400 font-bold' : 'text-emerald-400 font-bold';
+        el.ohlcV.textContent = bar.volume.toLocaleString();
+        el.ohlcEma.textContent = Math.round(bar.ema60).toLocaleString();
+      }
+
+      function renderLogs() {
+        el.logCountBadge.textContent = `${state.logs.length} 則`;
+        if (state.logs.length === 0) {
+          el.signalLogList.innerHTML = '<div class="text-center text-slate-500 py-8">等待共振訊號觸發...</div>';
+          return;
+        }
+        el.signalLogList.innerHTML = state.logs.map(item => {
+          let borderCls = 'border-slate-800 bg-slate-950/70';
+          let titleCls = 'text-slate-200';
+          if (item.type === 'entry-l') { borderCls = 'border-rose-500/40 bg-rose-950/20'; titleCls = 'text-rose-400'; }
+          else if (item.type === 'entry-s') { borderCls = 'border-emerald-500/40 bg-emerald-950/20'; titleCls = 'text-emerald-400'; }
+          else if (item.type === 'tp') { borderCls = 'border-amber-500/40 bg-amber-950/20'; titleCls = 'text-amber-300'; }
+          else if (item.type === 'sl') { borderCls = 'border-slate-600/60 bg-slate-800/50'; titleCls = 'text-slate-300'; }
+
+          return `
+            <div class="p-2.5 rounded-xl border ${borderCls}">
+              <div class="flex items-center justify-between gap-2 mb-0.5">
+                <span class="font-bold ${titleCls}">${item.title}</span>
+                <span class="text-[10px] text-slate-500 tabular-nums shrink-0">${item.timeStr}</span>
+              </div>
+              <div class="text-[11px] text-slate-400 tabular-nums">${item.detail}</div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderTradesTable() {
+        if (state.closedTrades.length === 0) {
+          el.tradesTableBody.innerHTML = `
+            <tr>
+              <td colspan="9" class="py-8 text-center text-slate-500">尚無已平倉紀錄，系統正即時監控三維共振訊號中...</td>
+            </tr>`;
+          return;
+        }
+
+        el.tradesTableBody.innerHTML = state.closedTrades.map(t => {
+          const pnlTwd = t.pnlPts * POINT_VALUE * state.lots;
+          const roi = (pnlTwd / state.initialCapital) * 100;
+          const pnlColor = t.pnlPts > 0 ? 'text-rose-400' : t.pnlPts < 0 ? 'text-emerald-400' : 'text-slate-300';
+          const dirBadge = t.side === 1
+            ? '<span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-400 font-bold text-xs">多 L</span>'
+            : '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold text-xs">空 S</span>';
+          const reasonBadge = t.reason === '停利'
+            ? '<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold text-xs">停利 TP</span>'
+            : '<span class="px-2 py-0.5 rounded bg-slate-700/80 text-slate-300 font-semibold text-xs">停損 SL</span>';
+
+          return `
+            <tr class="hover:bg-slate-800/40 transition">
+              <td class="py-2.5 px-3 text-slate-500">#${t.id}</td>
+              <td class="py-2.5 px-3 text-slate-300 whitespace-nowrap">${t.entryTime} → ${t.exitTime}</td>
+              <td class="py-2.5 px-3">${dirBadge}</td>
+              <td class="py-2.5 px-3 text-right text-slate-200">${t.entryPrice.toLocaleString()}</td>
+              <td class="py-2.5 px-3 text-right text-slate-200">${t.exitPrice.toLocaleString()}</td>
+              <td class="py-2.5 px-3 text-center">${reasonBadge}</td>
+              <td class="py-2.5 px-3 text-right font-semibold ${pnlColor}">${fmtSign(t.pnlPts, 1)}</td>
+              <td class="py-2.5 px-3 text-right font-semibold ${pnlColor}">${fmtMoney(pnlTwd, true)}</td>
+              <td class="py-2.5 px-3 text-right font-semibold ${pnlColor}">${fmtSign(roi, 2)}%</td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      // =========================================================================
+      // 7. 專業 HTML5 Canvas 1分K 線圖繪製引擎 (支援 Retina HiDPI 與十字線)
+      // =========================================================================
+      function resizeCanvas() {
+        const rect = el.chartContainer.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        el.canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+        el.canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawChart();
+      }
+
+      function drawChart() {
+        const rect = el.chartContainer.getBoundingClientRect();
+        const W = rect.width;
+        const H = rect.height;
+        if (W <= 0 || H <= 0) return;
+
+        // 清空背景
+        ctx.fillStyle = '#090f1e';
+        ctx.fillRect(0, 0, W, H);
+
+        const visible = state.bars.slice(-MAX_VISIBLE_BARS);
+        if (visible.length === 0) return;
+
+        // 版面邊界配置
+        const padLeft = 10;
+        const padRight = 68; // 右側價格軸寬度
+        const padTop = 18;
+        const padBottom = 24; // 底部時間軸高度
+        const volRatio = 0.22; // 成交量區占比
+
+        const chartW = W - padLeft - padRight;
+        const totalPlotH = H - padTop - padBottom;
+        const gapH = 12;
+        const priceH = totalPlotH * (1 - volRatio) - gapH;
+        const volTop = padTop + priceH + gapH;
+        const volH = totalPlotH * volRatio;
+
+        // 計算價格區間 (納入 K 棒、EMA60 以及目前持倉的 TP/SL)
+        let minP = Infinity;
+        let maxP = -Infinity;
+        let maxV = 1;
+
+        for (const b of visible) {
+          if (b.low < minP) minP = b.low;
+          if (b.high > maxP) maxP = b.high;
+          if (b.ema60 < minP) minP = b.ema60;
+          if (b.ema60 > maxP) maxP = b.ema60;
+          if (b.volume > maxV) maxV = b.volume;
+        }
+        if (state.position) {
+          minP = Math.min(minP, state.position.slPrice, state.position.tpPrice);
+          maxP = Math.max(maxP, state.position.slPrice, state.position.tpPrice);
+        }
+
+        const pPad = Math.max(15, (maxP - minP) * 0.12);
+        minP -= pPad;
+        maxP += pPad;
+        const pSpan = maxP - minP || 1;
+
+        const yOfPrice = (p) => padTop + ((maxP - p) / pSpan) * priceH;
+        const yOfVol = (v) => volTop + volH - (v / (maxV * 1.15)) * volH;
+
+        const stepX = chartW / Math.max(visible.length, 40);
+        const candleW = Math.max(2, Math.min(10, stepX * 0.65));
+        const xOfIndex = (i) => padLeft + (i + 0.5) * stepX;
+
+        // 1. 繪製水平格線與右側價格座標軸
+        ctx.strokeStyle = 'rgba(51, 65, 85, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.font = '11px Inter, sans-serif';
+        ctx.fillStyle = '#64748b';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+
+        const gridLines = 5;
+        for (let g = 0; g <= gridLines; g++) {
+          const y = padTop + (priceH / gridLines) * g;
+          const pVal = maxP - (pSpan / gridLines) * g;
+          ctx.beginPath();
+          ctx.moveTo(padLeft, y);
+          ctx.lineTo(W - padRight, y);
+          ctx.stroke();
+          ctx.fillText(Math.round(pVal).toLocaleString(), W - padRight + 6, y);
+        }
+
+        // 成交量分隔線
+        ctx.strokeStyle = 'rgba(51, 65, 85, 0.6)';
+        ctx.beginPath();
+        ctx.moveTo(padLeft, volTop - gapH / 2);
+        ctx.lineTo(W - padRight, volTop - gapH / 2);
+        ctx.stroke();
+
+        // 2. 繪製近 34 根的 Fibonacci 0.382 ~ 0.618 空間參考帶 (地利區)
+        const r = state.resonance;
+        if (r.swingRange >= 20) {
+          const y382 = yOfPrice(r.fib382);
+          const y618 = yOfPrice(r.fib618);
+          const bandTop = Math.min(y382, y618);
+          const bandH = Math.abs(y618 - y382);
+          const startIdx = Math.max(0, visible.length - LOOKBACK_BARS);
+          const bandX = xOfIndex(startIdx) - stepX / 2;
+          const bandW = (W - padRight) - bandX;
+
+          ctx.fillStyle = 'rgba(168, 85, 247, 0.08)';
+          ctx.fillRect(bandX, bandTop, bandW, bandH);
+
+          ctx.strokeStyle = 'rgba(168, 85, 247, 0.35)';
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(bandX, y382);
+          ctx.lineTo(W - padRight, y382);
+          ctx.moveTo(bandX, y618);
+          ctx.lineTo(W - padRight, y618);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // 3. 繪製 K 棒 (台灣慣例：紅漲 #ef4444、綠跌 #22c55e) 與成交量柱
+        for (let i = 0; i < visible.length; i++) {
+          const b = visible[i];
+          const x = xOfIndex(i);
+          const isUp = b.close >= b.open;
+          const color = isUp ? '#ef4444' : '#22c55e';
+
+          // 上下影線
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(x, yOfPrice(b.high));
+          ctx.lineTo(x, yOfPrice(b.low));
+          ctx.stroke();
+
+          // K 棒實體
+          const yO = yOfPrice(b.open);
+          const yC = yOfPrice(b.close);
+          const bodyTop = Math.min(yO, yC);
+          const bodyH = Math.max(1.5, Math.abs(yC - yO));
+          ctx.fillStyle = color;
+          ctx.fillRect(x - candleW / 2, bodyTop, candleW, bodyH);
+
+          // 成交量柱
+          const vy = yOfVol(b.volume);
+          ctx.fillStyle = isUp ? 'rgba(239, 68, 68, 0.55)' : 'rgba(34, 197, 94, 0.55)';
+          ctx.fillRect(x - candleW / 2, vy, candleW, (volTop + volH) - vy);
+        }
+
+        // 4. 繪製 EMA 60 兩儀趨勢線 (橘黃色平滑線)
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        for (let i = 0; i < visible.length; i++) {
+          const x = xOfIndex(i);
+          const y = yOfPrice(visible[i].ema60);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        // 5. 繪製 20 均量線 (水藍色)
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        for (let i = 0; i < visible.length; i++) {
+          const x = xOfIndex(i);
+          const y = yOfVol(visible[i].volMa20);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        // 6. 繪製持倉水平虛線與右側價格標籤 (進場藍線、TP紅線、SL灰綠線)
+        if (state.position) {
+          const pos = state.position;
+          drawPriceLine(yOfPrice(pos.entryPrice), pos.entryPrice, '#3b82f6', '進', W, padLeft, padRight);
+          drawPriceLine(yOfPrice(pos.tpPrice), pos.tpPrice, '#ef4444', 'TP', W, padLeft, padRight);
+          drawPriceLine(yOfPrice(pos.slPrice), pos.slPrice, '#94a3b8', 'SL', W, padLeft, padRight);
+        }
+
+        // 7. 繪製最新收盤價標籤
+        const lastBar = visible[visible.length - 1];
+        const lastY = yOfPrice(lastBar.close);
+        const lastColor = lastBar.close >= lastBar.open ? '#ef4444' : '#22c55e';
+        drawAxisTag(lastY, lastBar.close.toLocaleString(), lastColor, W - padRight + 2, padRight - 4);
+
+        // 8. 繪製歷史進出場標記 (L / S / TP / SL)
+        const minIdx = visible[0].idx;
+        const maxIdx = lastBar.idx;
+        for (const m of state.markers) {
+          if (m.barIdx < minIdx || m.barIdx > maxIdx) continue;
+          const i = m.barIdx - minIdx;
+          const bar = visible[i];
+          if (!bar) continue;
+          const x = xOfIndex(i);
+
+          if (m.type === 'L') {
+            const y = yOfPrice(bar.low) + 12;
+            drawTriangle(x, y, 'up', '#ef4444');
+            drawMarkerLabel(x, y + 11, 'L', '#fca5a5');
+          } else if (m.type === 'S') {
+            const y = yOfPrice(bar.high) - 12;
+            drawTriangle(x, y, 'down', '#22c55e');
+            drawMarkerLabel(x, y - 11, 'S', '#86efac');
+          } else if (m.type === 'TP') {
+            const y = yOfPrice(m.price);
+            ctx.fillStyle = '#fbbf24';
+            ctx.beginPath();
+            ctx.arc(x, y, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+            drawMarkerLabel(x, y - 10, 'TP', '#fde68a');
+          } else if (m.type === 'SL') {
+            const y = yOfPrice(m.price);
+            ctx.fillStyle = '#94a3b8';
+            ctx.beginPath();
+            ctx.arc(x, y, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+            drawMarkerLabel(x, y + 12, 'SL', '#cbd5e1');
+          }
+        }
+
+        // 9. 底部時間軸刻度
+        ctx.fillStyle = '#64748b';
+        ctx.font = '10px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        const timeStep = Math.max(1, Math.floor(visible.length / 6));
+        for (let i = 0; i < visible.length; i += timeStep) {
+          const x = xOfIndex(i);
+          const shortTime = visible[i].timeStr.split(' ')[1] || visible[i].timeStr;
+          ctx.fillText(shortTime, x, H - padBottom + 6);
+        }
+
+        // 10. 滑鼠懸停十字線
+        if (state.hoverIndex !== null && visible[state.hoverIndex]) {
+          const hb = visible[state.hoverIndex];
+          const hx = xOfIndex(state.hoverIndex);
+          const hy = yOfPrice(hb.close);
+
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(hx, padTop);
+          ctx.lineTo(hx, volTop + volH);
+          ctx.moveTo(padLeft, hy);
+          ctx.lineTo(W - padRight, hy);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          drawAxisTag(hy, hb.close.toLocaleString(), '#334155', W - padRight + 2, padRight - 4);
+        }
+      }
+
+      function drawPriceLine(y, price, color, prefix, W, padLeft, padRight) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(padLeft, y);
+        ctx.lineTo(W - padRight, y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        drawAxisTag(y, `${prefix} ${Math.round(price)}`, color, W - padRight + 2, padRight - 4);
+      }
+
+      function drawAxisTag(y, text, bgColor, x, w) {
+        const h = 18;
+        ctx.fillStyle = bgColor;
+        ctx.beginPath();
+        ctx.roundRect(x, y - h / 2, w, h, 4);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 10px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, x + w / 2, y + 0.5);
+      }
+
+      function drawTriangle(x, y, dir, color) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        if (dir === 'up') {
+          ctx.moveTo(x, y - 5);
+          ctx.lineTo(x - 5, y + 4);
+          ctx.lineTo(x + 5, y + 4);
+        } else {
+          ctx.moveTo(x, y + 5);
+          ctx.lineTo(x - 5, y - 4);
+          ctx.lineTo(x + 5, y - 4);
+        }
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      function drawMarkerLabel(x, y, text, color) {
+        ctx.fillStyle = color;
+        ctx.font = 'bold 10px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, x, y);
+      }
+
+      // =========================================================================
+      // 8. 互動事件綁定 (資金、口數、參數、播放、Canvas Hover)
+      // =========================================================================
+      function validateAndSyncCapital() {
+        const raw = Number(el.inputCapital.value);
+        if (isNaN(raw) || raw < MARGIN_PER_LOT) {
+          el.capitalError.classList.remove('hidden');
+          el.inputCapital.classList.add('border-rose-500');
+          return;
+        }
+        el.capitalError.classList.add('hidden');
+        el.inputCapital.classList.remove('border-rose-500');
+
+        state.initialCapital = raw;
+        const maxLots = Math.max(1, Math.floor(raw / MARGIN_PER_LOT));
+        el.maxLotsHint.textContent = `最高可做 ${maxLots} 口`;
+        el.inputLots.max = maxLots;
+
+        if (state.lots > maxLots) {
+          state.lots = maxLots;
+          el.inputLots.value = maxLots;
+        }
+        syncLotsHint();
+        renderTradesTable();
+        updateAllUI();
+      }
+
+      function syncLotsHint() {
+        const usage = ((state.lots * MARGIN_PER_LOT) / state.initialCapital) * 100;
+        el.marginUsageHint.textContent = `保證金占用 ${usage.toFixed(1)}%`;
+        el.pointValueDisplay.textContent = `$${(POINT_VALUE * state.lots).toLocaleString()}`;
+      }
+
+      el.inputCapital.addEventListener('input', validateAndSyncCapital);
+
+      el.inputLots.addEventListener('input', () => {
+        const maxLots = Math.max(1, Math.floor(state.initialCapital / MARGIN_PER_LOT));
+        let val = parseInt(el.inputLots.value, 10);
+        if (isNaN(val) || val < 1) val = 1;
+        if (val > maxLots) val = maxLots;
+        state.lots = val;
+        el.inputLots.value = val;
+        syncLotsHint();
+        renderTradesTable();
+        updateAllUI();
+      });
+
+      el.btnLotMinus.addEventListener('click', () => {
+        if (state.lots > 1) {
+          state.lots--;
+          el.inputLots.value = state.lots;
+          syncLotsHint();
+          renderTradesTable();
+          updateAllUI();
+        }
+      });
+
+      el.btnLotPlus.addEventListener('click', () => {
+        const maxLots = Math.max(1, Math.floor(state.initialCapital / MARGIN_PER_LOT));
+        if (state.lots < maxLots) {
+          state.lots++;
+          el.inputLots.value = state.lots;
+          syncLotsHint();
+          renderTradesTable();
+          updateAllUI();
+        }
+      });
+
+      // 停利檔位切換
+      el.tpBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.tpFibRatio = Number(btn.dataset.tp);
+          el.tpBtns.forEach(b => {
+            b.className = 'tp-btn py-2 rounded-lg text-xs font-semibold transition cursor-pointer text-slate-400 hover:text-white';
+          });
+          btn.className = 'tp-btn py-2 rounded-lg text-xs font-semibold transition cursor-pointer bg-blue-600 text-white shadow';
+          addLog(el.headerTime.textContent, 'info', '參數更新', `停利檔位已切換為 Fibonacci ${state.tpFibRatio}`);
+        });
+      });
+
+      // 停損緩衝切換
+      el.slBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.slBufferPts = Number(btn.dataset.sl);
+          el.slBtns.forEach(b => {
+            b.className = 'sl-btn py-2 rounded-lg text-xs font-semibold transition cursor-pointer text-slate-400 hover:text-white';
+          });
+          btn.className = 'sl-btn py-2 rounded-lg text-xs font-semibold transition cursor-pointer bg-blue-600 text-white shadow';
+          addLog(el.headerTime.textContent, 'info', '參數更新', `停損緩衝已切換為 ${state.slBufferPts} 點`);
+        });
+      });
+
+      // 播放 / 暫停
+      function startTimer() {
+        stopTimer();
+        const intervalMs = state.speed === 1 ? 900 : state.speed === 3 ? 300 : 90;
+        state.timerId = setInterval(() => {
+          generateNextBar(false);
+          updateAllUI();
+        }, intervalMs);
+      }
+
+      function stopTimer() {
+        if (state.timerId) {
+          clearInterval(state.timerId);
+          state.timerId = null;
+        }
+      }
+
+      function updatePlayUI() {
+        if (state.isPlaying) {
+          el.playIcon.textContent = '⏸';
+          el.playLabel.textContent = '暫停盯盤';
+          el.liveDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+          el.liveStatusText.textContent = '盯盤運行中';
+        } else {
+          el.playIcon.textContent = '▶';
+          el.playLabel.textContent = '繼續盯盤';
+          el.liveDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+          el.liveStatusText.textContent = '已暫停';
+        }
+      }
+
+      el.btnTogglePlay.addEventListener('click', () => {
+        state.isPlaying = !state.isPlaying;
+        updatePlayUI();
+        if (state.isPlaying) startTimer();
+        else stopTimer();
+      });
+
+      el.btnStep.addEventListener('click', () => {
+        generateNextBar(false);
+        updateAllUI();
+      });
+
+      el.speedBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.speed = Number(btn.dataset.speed);
+          el.speedBtns.forEach(b => {
+            b.className = 'speed-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer text-slate-400 hover:text-white';
+          });
+          btn.className = 'speed-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer bg-slate-800 text-white';
+          if (state.isPlaying) startTimer();
+        });
+      });
+
+      el.btnReset.addEventListener('click', () => {
+        initSimulation();
+      });
+
+      // Canvas 滑鼠與觸控十字線互動
+      function handlePointerMove(clientX) {
+        const rect = el.canvas.getBoundingClientRect();
+        const x = clientX - rect.left;
+        const padLeft = 10;
+        const padRight = 68;
+        const chartW = rect.width - padLeft - padRight;
+        const visible = state.bars.slice(-MAX_VISIBLE_BARS);
+        if (visible.length === 0) return;
+
+        const stepX = chartW / Math.max(visible.length, 40);
+        const idx = Math.floor((x - padLeft) / stepX);
+        if (idx >= 0 && idx < visible.length) {
+          state.hoverIndex = idx;
+          updateOhlcBar(visible[idx]);
+          drawChart();
+        }
+      }
+
+      el.canvas.addEventListener('mousemove', (e) => handlePointerMove(e.clientX));
+      el.canvas.addEventListener('mouseleave', () => {
+        state.hoverIndex = null;
+        const latest = state.bars[state.bars.length - 1];
+        if (latest) updateOhlcBar(latest);
+        drawChart();
+      });
+      el.canvas.addEventListener('touchmove', (e) => {
+        if (e.touches.length > 0) handlePointerMove(e.touches[0].clientX);
+      }, { passive: true });
+      el.canvas.addEventListener('touchend', () => {
+        state.hoverIndex = null;
+        const latest = state.bars[state.bars.length - 1];
+        if (latest) updateOhlcBar(latest);
+        drawChart();
+      });
+
+      window.addEventListener('resize', resizeCanvas);
+
+      // =========================================================================
+      // 9. 初始化模擬系統 (預先生成 65 根歷史 1分K 讓圖表與 EMA60 立即就緒)
+      // =========================================================================
+      function initSimulation() {
+        stopTimer();
+        state.bars = [];
+        state.barCounter = 0;
+        state.currentDate = new Date(2026, 10, 27, 8, 45, 0);
+        state.sim = {
+          price: 39400,
+          trend: 1,
+          phase: 'impulse',
+          phaseBars: 0,
+          phaseTarget: 15,
+          waveOrigin: 39340,
+          wavePeak: 39460,
+        };
+        state.position = null;
+        state.closedTrades = [];
+        state.markers = [];
+        state.logs = [];
+        state.hoverIndex = null;
+
+        // 預熱 65 根 1分K
+        for (let i = 0; i < 65; i++) {
+          generateNextBar(true);
+        }
+
+        addLog(
+          state.bars[state.bars.length - 1].timeStr,
+          'info',
+          '盯盤引擎已啟動',
+          `完成 65 根 1分K 預熱，開始即時監控「費波那 × 兩儀 × 天地人」三維共振`
+        );
+
+        syncLotsHint();
+        renderTradesTable();
+        resizeCanvas();
+        updateAllUI();
+        updatePlayUI();
+
+        if (state.isPlaying) startTimer();
+      }
+
+      // 啟動應用
+      window.addEventListener('load', initSimulation);
+    })();
+  </script>
+</body>
+</html>
